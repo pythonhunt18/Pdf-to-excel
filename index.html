@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF2Excel Pro</title>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap');
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #131929;
+      --card:      #1a2236;
+      --border:    #252f44;
+      --primary:   #3b82f6;
+      --primary2:  #6366f1;
+      --success:   #22c55e;
+      --danger:    #ef4444;
+      --warning:   #f59e0b;
+      --txt:       #e2e8f0;
+      --txt2:      #94a3b8;
+      --radius:    14px;
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--txt);
+      min-height: 100vh;
+      padding-bottom: 60px;
+    }
+
+    /* ── HEADER ── */
+    header {
+      position: sticky; top: 0; z-index: 100;
+      backdrop-filter: blur(16px);
+      background: rgba(11,15,26,.85);
+      border-bottom: 1px solid var(--border);
+      padding: .9rem 1.5rem;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .logo { font-family: 'Space Grotesk', sans-serif; font-size: 1.25rem; font-weight: 700;
+      background: linear-gradient(135deg, var(--primary), var(--primary2));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      display: flex; align-items: center; gap: .5rem; }
+
+    /* ── HERO ── */
+    .hero { text-align: center; padding: 3rem 1.5rem 2rem; }
+    .hero h1 { font-family: 'Space Grotesk', sans-serif; font-size: clamp(1.8rem,5vw,3rem);
+      font-weight: 700; letter-spacing: -1px;
+      background: linear-gradient(135deg, var(--primary) 30%, var(--primary2) 70%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+    .hero p  { color: var(--txt2); margin-top: .75rem; font-size: 1.05rem; max-width: 520px; margin-inline: auto; }
+
+    /* ── LAYOUT ── */
+    .wrapper { max-width: 960px; margin: 0 auto; padding: 0 1.25rem; }
+
+    /* ── UPLOAD CARD ── */
+    .upload-card {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      background: var(--card);
+      padding: 2.5rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .25s, background .25s, transform .25s;
+      position: relative; overflow: hidden;
+    }
+    .upload-card:hover, .upload-card.over {
+      border-color: var(--primary);
+      background: rgba(59,130,246,.07);
+      transform: translateY(-3px);
+    }
+    .upload-card input[type=file] { display: none; }
+    .upload-icon { font-size: 3rem; display: block; margin-bottom: .75rem;
+      animation: bob 3s ease-in-out infinite; }
+    @keyframes bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+    .upload-card h2 { font-size: 1.2rem; margin-bottom: .4rem; }
+    .upload-card p  { color: var(--txt2); font-size: .9rem; }
+    .upload-hint    { margin-top: .5rem; font-size: .8rem; color: var(--txt2); opacity: .7; }
+
+    /* ── OPTIONS ── */
+    .options-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px,1fr));
+      gap: 1rem; margin-top: 1.5rem;
+    }
+    .opt-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1rem 1.25rem;
+      display: flex; align-items: center; gap: .75rem; cursor: pointer;
+      transition: border-color .2s;
+    }
+    .opt-card:hover    { border-color: var(--primary); }
+    .opt-card input    { width: 18px; height: 18px; accent-color: var(--primary); cursor: pointer; flex-shrink:0; }
+    .opt-card label    { cursor: pointer; font-size: .95rem; }
+    .opt-card .opt-sub { font-size: .78rem; color: var(--txt2); display: block; }
+
+    /* ── PROGRESS ── */
+    #section-progress { display: none; margin-top: 2rem; }
+    #section-progress.show { display: block; }
+    .prog-card { background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.75rem 1.5rem; }
+    .prog-header { display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 1rem; }
+    .prog-header h3 { font-size: 1.1rem; }
+    .prog-pct { font-size: 1rem; color: var(--primary); font-weight: 700; }
+    .prog-bar-wrap { height: 8px; background: var(--border); border-radius: 99px; overflow: hidden; }
+    .prog-bar-fill  { height: 100%; border-radius: 99px; width: 0;
+      background: linear-gradient(90deg, var(--primary), var(--primary2));
+      transition: width .3s ease; }
+    .prog-status { margin-top: 1rem; display: flex; align-items: center; gap: .75rem;
+      color: var(--txt2); font-size: .92rem; }
+    .spinner { width: 18px; height: 18px; border: 3px solid var(--border);
+      border-top-color: var(--primary); border-radius: 50%;
+      animation: spin .8s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform:rotate(360deg) } }
+
+    /* ── MINI STATS ── */
+    .mini-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 1rem; margin-top: 1.25rem; }
+    .mini-stat  { background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1rem; text-align: center; }
+    .mini-stat-val { font-size: 1.6rem; font-weight: 700; color: var(--primary); }
+    .mini-stat-lbl { font-size: .8rem; color: var(--txt2); margin-top: .2rem; }
+
+    /* ── RESULTS ── */
+    #section-results { display: none; margin-top: 2rem; }
+    #section-results.show { display: block; }
+
+    .success-banner {
+      background: linear-gradient(135deg, rgba(34,197,94,.15), rgba(34,197,94,.05));
+      border: 1px solid rgba(34,197,94,.3);
+      border-radius: var(--radius); padding: 1.5rem; text-align: center; margin-bottom: 1.5rem;
+    }
+    .success-banner h2 { font-size: 1.4rem; color: var(--success); margin-bottom: .3rem; }
+    .success-banner p  { color: var(--txt2); font-size: .95rem; }
+
+    .result-stats { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr));
+      gap: 1rem; margin-bottom: 1.75rem; }
+    .rs-card { background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.1rem; text-align: center;
+      border-top: 3px solid var(--primary); }
+    .rs-card.g  { border-top-color: var(--success); }
+    .rs-card.y  { border-top-color: var(--warning); }
+    .rs-val { font-size: 1.8rem; font-weight: 700; color: var(--txt); }
+    .rs-lbl { font-size: .82rem; color: var(--txt2); margin-top: .25rem; }
+
+    /* ── DATA TABLE ── */
+    .section-card { background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.5rem; margin-bottom: 1.5rem; }
+    .section-card h3 { margin-bottom: 1.1rem; font-size: 1.05rem; }
+    .tbl-wrap { overflow-x: auto; border-radius: 10px; border: 1px solid var(--border); }
+    .data-tbl { width: 100%; border-collapse: collapse; font-size: .88rem; }
+    .data-tbl thead { background: rgba(59,130,246,.1); border-bottom: 2px solid var(--primary); }
+    .data-tbl th { padding: .7rem .9rem; text-align: left; color: var(--primary);
+      font-weight: 600; white-space: nowrap; }
+    .data-tbl td { padding: .65rem .9rem; border-bottom: 1px solid var(--border); color: var(--txt2); }
+    .data-tbl tbody tr:last-child td { border-bottom: none; }
+    .data-tbl tbody tr:hover { background: rgba(255,255,255,.03); }
+
+    /* ── IMAGE GALLERY ── */
+    .img-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(130px,1fr)); gap: 1rem; margin-top: 1rem; }
+    .img-thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+      cursor: pointer; border: 2px solid var(--border); transition: border-color .2s, transform .2s; }
+    .img-thumb:hover { border-color: var(--primary); transform: scale(1.04); }
+    .img-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .img-thumb .overlay { position: absolute; inset: 0; background: rgba(0,0,0,.5);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.5rem; opacity: 0; transition: opacity .2s; }
+    .img-thumb:hover .overlay { opacity: 1; }
+
+    /* ── BUTTONS ── */
+    .btn-row { display: flex; flex-wrap: wrap; gap: .9rem; margin-top: 1.75rem; }
+    .btn {
+      display: inline-flex; align-items: center; gap: .55rem;
+      padding: .8rem 1.5rem; border-radius: 10px; font-size: .95rem;
+      font-family: inherit; font-weight: 600; cursor: pointer;
+      border: none; transition: transform .2s, box-shadow .2s, background .2s; flex: 1 1 160px;
+      justify-content: center;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--primary), var(--primary2)); color: #fff;
+      box-shadow: 0 6px 20px rgba(59,130,246,.3); }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 28px rgba(59,130,246,.4); }
+    .btn-outline { background: transparent; color: var(--primary);
+      border: 2px solid var(--primary); }
+    .btn-outline:hover { background: rgba(59,130,246,.08); transform: translateY(-2px); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none !important; }
+
+    /* ── ERROR ── */
+    #section-error { display: none; margin-top: 1.5rem; }
+    #section-error.show { display: block; }
+    .err-box { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.3);
+      border-radius: var(--radius); padding: 1.25rem 1.5rem; }
+    .err-box h3 { color: var(--danger); margin-bottom: .4rem; }
+    .err-box p  { color: var(--txt2); font-size: .92rem; }
+
+    /* ── MODAL ── */
+    #modal { display: none; position: fixed; inset: 0; z-index: 999;
+      background: rgba(0,0,0,.75); align-items: center; justify-content: center; }
+    #modal.show { display: flex; }
+    .modal-inner { background: var(--card); border-radius: var(--radius);
+      padding: 1.25rem; max-width: 92vw; max-height: 92vh;
+      overflow: auto; position: relative; }
+    .modal-close { position: absolute; top: .75rem; right: .9rem;
+      font-size: 1.4rem; cursor: pointer; color: var(--txt2); background: none;
+      border: none; line-height: 1; }
+    #modal img { max-width: 80vw; max-height: 80vh; border-radius: 8px; display: block; }
+
+    /* ── FEATURES ── */
+    .features { display: grid; grid-template-columns: repeat(auto-fit,minmax(200px,1fr));
+      gap: 1.1rem; margin-top: 2rem; }
+    .feat-card { background: var(--card); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.4rem 1.2rem;
+      transition: border-color .2s, transform .2s; }
+    .feat-card:hover { border-color: var(--primary); transform: translateY(-3px); }
+    .feat-icon { font-size: 2rem; margin-bottom: .6rem; }
+    .feat-card h4 { font-size: .98rem; margin-bottom: .4rem; }
+    .feat-card p  { color: var(--txt2); font-size: .85rem; line-height: 1.5; }
+
+    /* ── BADGE ── */
+    .info-badge { background: rgba(59,130,246,.08); border-left: 3px solid var(--primary);
+      border-radius: 6px; padding: .85rem 1rem; font-size: .85rem; color: var(--txt2);
+      margin-top: 1.25rem; line-height: 1.5; }
+
+    @media (max-width: 480px) {
+      .btn { flex: 1 1 100%; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">📊 PDF2Excel Pro</div>
+  <span style="color:var(--txt2);font-size:.82rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%;" id="hdr-name"></span>
+</header>
+
+<div class="hero">
+  <h1>PDF → Excel Converter</h1>
+  <p>Smart extraction of text, tables &amp; images from any PDF. Download as Excel, CSV, or JSON instantly.</p>
+</div>
+
+<div class="wrapper">
+
+  <!-- UPLOAD -->
+  <div class="upload-card" id="uploadCard">
+    <input type="file" id="fileInput" accept=".pdf" />
+    <span class="upload-icon">📄</span>
+    <h2>Drop your PDF here</h2>
+    <p>or click to browse</p>
+    <p class="upload-hint">Text PDFs · Scanned PDFs with images · up to 100 MB</p>
+  </div>
+
+  <!-- OPTIONS -->
+  <div class="options-row">
+    <div class="opt-card" onclick="toggleOpt('optImages')">
+      <input type="checkbox" id="optImages" checked />
+      <div>
+        <label for="optImages">Extract Images</label>
+        <span class="opt-sub">Render each page as image</span>
+      </div>
+    </div>
+    <div class="opt-card" onclick="toggleOpt('optTables')">
+      <input type="checkbox" id="optTables" checked />
+      <div>
+        <label for="optTables">Smart Tables</label>
+        <span class="opt-sub">Auto-detect columns</span>
+      </div>
+    </div>
+    <div class="opt-card" onclick="toggleOpt('optAll')">
+      <input type="checkbox" id="optAll" checked />
+      <div>
+        <label for="optAll">All Pages</label>
+        <span class="opt-sub">Process entire document</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="info-badge">
+    ℹ️ <strong>Tip:</strong> For scanned PDFs, enable <em>Extract Images</em> — each page is captured at 2× resolution and included in the ZIP download. Text-based PDFs are parsed directly for accurate table detection.
+  </div>
+
+  <!-- ERROR -->
+  <div id="section-error">
+    <div class="err-box">
+      <h3>⚠️ Error</h3>
+      <p id="err-msg">Something went wrong.</p>
+    </div>
+  </div>
+
+  <!-- PROGRESS -->
+  <div id="section-progress">
+    <div class="prog-card">
+      <div class="prog-header">
+        <h3>Processing PDF…</h3>
+        <span class="prog-pct" id="prog-pct">0%</span>
+      </div>
+      <div class="prog-bar-wrap">
+        <div class="prog-bar-fill" id="prog-fill"></div>
+      </div>
+      <div class="prog-status">
+        <div class="spinner"></div>
+        <span id="prog-msg">Initialising…</span>
+      </div>
+      <div class="mini-stats">
+        <div class="mini-stat"><div class="mini-stat-val" id="st-pages">0</div><div class="mini-stat-lbl">Pages</div></div>
+        <div class="mini-stat"><div class="mini-stat-val" id="st-rows">0</div><div class="mini-stat-lbl">Rows</div></div>
+        <div class="mini-stat"><div class="mini-stat-val" id="st-imgs">0</div><div class="mini-stat-lbl">Images</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="section-results">
+
+    <div class="success-banner">
+      <h2>✅ Conversion Complete!</h2>
+      <p id="res-summary"></p>
+    </div>
+
+    <div class="result-stats" id="result-stats"></div>
+
+    <div class="section-card" id="card-preview" style="display:none">
+      <h3>📊 Data Preview <span style="color:var(--txt2);font-size:.82rem;font-weight:400;">(first 20 rows)</span></h3>
+      <div class="tbl-wrap">
+        <table class="data-tbl">
+          <thead id="tbl-head"></thead>
+          <tbody id="tbl-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="section-card" id="card-images" style="display:none">
+      <h3>🖼️ Extracted Page Images</h3>
+      <div class="img-grid" id="img-grid"></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="btn-xlsx">📥 Download Excel</button>
+      <button class="btn btn-primary" id="btn-csv">📋 Download CSV</button>
+      <button class="btn btn-primary" id="btn-json">🗂️ Download JSON</button>
+      <button class="btn btn-outline"  id="btn-zip">📸 Images ZIP</button>
+      <button class="btn btn-outline"  id="btn-reset">🔄 Convert Another</button>
+    </div>
+
+  </div>
+
+  <!-- FEATURES -->
+  <div class="features" id="features">
+    <div class="feat-card"><div class="feat-icon">⚡</div><h4>Fast Processing</h4><p>Client-side — large PDFs processed in seconds, nothing uploaded.</p></div>
+    <div class="feat-card"><div class="feat-icon">📊</div><h4>Table Detection</h4><p>Infers columns from real X-coordinate positions in the PDF stream.</p></div>
+    <div class="feat-card"><div class="feat-icon">🖼️</div><h4>Image Extraction</h4><p>Every page rendered at 2× and available as a high-res JPEG.</p></div>
+    <div class="feat-card"><div class="feat-icon">📤</div><h4>3 Export Formats</h4><p>Excel (.xlsx), CSV, and JSON — plus a ZIP of page images.</p></div>
+    <div class="feat-card"><div class="feat-icon">🔒</div><h4>100% Private</h4><p>Files never leave your device. Pure in-browser processing.</p></div>
+    <div class="feat-card"><div class="feat-icon">📱</div><h4>Mobile Friendly</h4><p>Fully responsive — works on phones, tablets, and desktops.</p></div>
+  </div>
+
+</div>
+
+<!-- MODAL -->
+<div id="modal">
+  <div class="modal-inner">
+    <button class="modal-close" id="modal-close-btn">✕</button>
+    <img id="modal-img" src="" alt="" />
+  </div>
+</div>
+
+<script>
+// ── Setup PDF.js worker ──────────────────────────────────────────────────
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── State ────────────────────────────────────────────────────────────────
+const S = { rows: [], images: [], pages: 0 };
+
+// ── Helpers ──────────────────────────────────────────────────────────────
+const $        = id => document.getElementById(id);
+const opt      = id => $(id).checked;
+const delay    = ms => new Promise(r => setTimeout(r, ms));
+const esc      = s  => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const nowStr   = () => Date.now();
+
+function show(id) { $(id).classList.add('show'); }
+function hide(id) { $(id).classList.remove('show'); }
+function hideAll() { hide('section-progress'); hide('section-results'); hide('section-error'); }
+
+function setProgress(pct, msg) {
+  pct = Math.min(100, Math.round(pct));
+  $('prog-fill').style.width = pct + '%';
+  $('prog-pct').textContent  = pct + '%';
+  $('prog-msg').textContent  = msg;
+}
+
+function setStats(p, r, i) {
+  $('st-pages').textContent = p;
+  $('st-rows').textContent  = r;
+  $('st-imgs').textContent  = i;
+}
+
+function toggleOpt(id) { $(id).checked = !$(id).checked; }
+
+function showError(msg) {
+  hide('section-progress');
+  $('err-msg').textContent = msg;
+  show('section-error');
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a   = Object.assign(document.createElement('a'), { href: url, download: filename });
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+// ── Upload wiring ────────────────────────────────────────────────────────
+const card  = $('uploadCard');
+const input = $('fileInput');
+
+card.addEventListener('click',     () => input.click());
+card.addEventListener('dragover',  e  => { e.preventDefault(); card.classList.add('over'); });
+card.addEventListener('dragleave', () => card.classList.remove('over'));
+card.addEventListener('drop',      e  => { e.preventDefault(); card.classList.remove('over'); start(e.dataTransfer.files[0]); });
+input.addEventListener('change',   e  => start(e.target.files[0]));
+
+// ── Main processing ───────────────────────────────────────────────────────
+async function start(file) {
+  if (!file) return;
+  if (file.type !== 'application/pdf') { showError('Please select a valid PDF file.'); return; }
+  if (file.size > 100 * 1024 * 1024)   { showError('File is larger than 100 MB.'); return; }
+
+  $('hdr-name').textContent = file.name;
+  $('features').style.display = 'none';
+  hideAll();
+  hide('section-error');
+  show('section-progress');
+
+  // Reset state
+  S.rows = []; S.images = []; S.pages = 0;
+
+  try {
+    setProgress(2, 'Loading PDF…');
+
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    S.pages = pdf.numPages;
+
+    const maxPages = opt('optAll') ? pdf.numPages : Math.min(pdf.numPages, 20);
+
+    for (let p = 1; p <= maxPages; p++) {
+      const pct = 5 + Math.round((p - 1) / maxPages * 88);
+      setProgress(pct, `Page ${p} / ${maxPages}…`);
+
+      const page = await pdf.getPage(p);
+
+      // ── TEXT / TABLE EXTRACTION ─────────────────────────────────────────
+      const tc = await page.getTextContent({ normalizeWhitespace: false });
+
+      // Group items by rounded Y position (top→bottom order)
+      const byY = new Map();
+      for (const item of tc.items) {
+        if (!item.str) continue;
+        const y = Math.round(item.transform[5]);
+        if (!byY.has(y)) byY.set(y, []);
+        byY.get(y).push({ x: Math.round(item.transform[4]), w: item.width || 0, str: item.str });
+      }
+
+      // Sort Y descending (PDF coords: high Y = top of page)
+      const sortedYs = [...byY.keys()].sort((a, b) => b - a);
+
+      for (const y of sortedYs) {
+        const items = byY.get(y).sort((a, b) => a.x - b.x);
+
+        if (opt('optTables')) {
+          // Use real X positions and widths to detect column gaps
+          const cells = [];
+          let cur = items[0].str;
+          for (let i = 1; i < items.length; i++) {
+            const prev = items[i - 1];
+            const gap  = items[i].x - (prev.x + (prev.w > 0 ? prev.w : prev.str.length * 5));
+            if (gap > 15) {
+              if (cur.trim()) cells.push(cur.trim());
+              cur = items[i].str;
+            } else {
+              cur += ' ' + items[i].str;
+            }
+          }
+          if (cur.trim()) cells.push(cur.trim());
+          if (cells.length > 0) S.rows.push(cells);
+        } else {
+          const line = items.map(i => i.str).join(' ').trim();
+          if (line) S.rows.push([line]);
+        }
+      }
+
+      setStats(p, S.rows.length, S.images.length);
+
+      // ── IMAGE / PAGE RENDER ─────────────────────────────────────────────
+      if (opt('optImages')) {
+        const vp     = page.getViewport({ scale: 2 });
+        const canvas = document.createElement('canvas');
+        canvas.width  = vp.width;
+        canvas.height = vp.height;
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+        S.images.push({ name: `page_${String(p).padStart(3,'0')}.jpg`, dataUrl: canvas.toDataURL('image/jpeg', 0.88) });
+        setStats(p, S.rows.length, S.images.length);
+      }
+    }
+
+    setProgress(100, 'Done!');
+    await delay(350);
+    showResults(file.name, maxPages);
+
+  } catch (err) {
+    console.error(err);
+    showError('Processing failed: ' + err.message);
+  }
+}
+
+// ── Show results ─────────────────────────────────────────────────────────
+function showResults(filename, pages) {
+  hide('section-progress');
+  show('section-results');
+
+  $('res-summary').textContent = `"${filename}" · ${pages} page(s) · ${S.rows.length} rows · ${S.images.length} images`;
+
+  $('result-stats').innerHTML = `
+    <div class="rs-card">  <div class="rs-val">${pages}</div>        <div class="rs-lbl">Pages</div></div>
+    <div class="rs-card g"><div class="rs-val">${S.rows.length}</div> <div class="rs-lbl">Rows Extracted</div></div>
+    <div class="rs-card y"><div class="rs-val">${S.images.length}</div><div class="rs-lbl">Images</div></div>
+  `;
+
+  // Table preview
+  if (S.rows.length > 0) {
+    const maxCols = Math.max(...S.rows.map(r => r.length));
+    $('tbl-head').innerHTML = '<tr>' + Array.from({length: maxCols}, (_, i) => `<th>Col ${i+1}</th>`).join('') + '</tr>';
+    $('tbl-body').innerHTML = S.rows.slice(0, 20).map(row =>
+      '<tr>' + Array.from({length: maxCols}, (_, i) => `<td>${esc(row[i] ?? '')}</td>`).join('') + '</tr>'
+    ).join('');
+    $('card-preview').style.display = '';
+  }
+
+  // Image gallery
+  if (S.images.length > 0) {
+    $('img-grid').innerHTML = S.images.map((img, i) => `
+      <div class="img-thumb" data-src="${img.dataUrl}">
+        <img src="${img.dataUrl}" alt="Page ${i+1}" loading="lazy" />
+        <div class="overlay">🔍</div>
+      </div>
+    `).join('');
+    $('card-images').style.display = '';
+
+    // Attach click listeners
+    $('img-grid').querySelectorAll('.img-thumb').forEach(el => {
+      el.addEventListener('click', () => openModal(el.dataset.src));
+    });
+  }
+
+  $('btn-zip').disabled = S.images.length === 0;
+}
+
+// ── Downloads ─────────────────────────────────────────────────────────────
+$('btn-xlsx').addEventListener('click', () => {
+  if (!S.rows.length) { alert('No data to export. Try re-processing the PDF.'); return; }
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(S.rows);
+  const maxCols = Math.max(...S.rows.map(r => r.length));
+  ws['!cols'] = Array.from({length: maxCols}, (_, i) => ({
+    wch: Math.min(50, Math.max(8, ...S.rows.map(r => String(r[i] ?? '').length)))
+  }));
+  XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
+  XLSX.writeFile(wb, `pdf-data-${nowStr()}.xlsx`);
+});
+
+$('btn-csv').addEventListener('click', () => {
+  if (!S.rows.length) { alert('No data to export.'); return; }
+  const csv = S.rows
+    .map(row => row.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+  triggerDownload(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }), `pdf-data-${nowStr()}.csv`);
+});
+
+$('btn-json').addEventListener('click', () => {
+  if (!S.rows.length) { alert('No data to export.'); return; }
+  const headers = S.rows[0].map((h, i) => h.trim() || `Col${i + 1}`);
+  const data = S.rows.slice(1).map(row => {
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = row[i] ?? ''; });
+    return obj;
+  });
+  triggerDownload(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `pdf-data-${nowStr()}.json`);
+});
+
+$('btn-zip').addEventListener('click', async () => {
+  if (!S.images.length) { alert('No images available.'); return; }
+  const btn = $('btn-zip');
+  btn.disabled = true; btn.textContent = '⏳ Zipping…';
+  try {
+    const zip = new JSZip();
+    const folder = zip.folder('pdf-images');
+    S.images.forEach(img => folder.file(img.name, img.dataUrl.split(',')[1], { base64: true }));
+    const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+    triggerDownload(blob, `pdf-images-${nowStr()}.zip`);
+  } catch (e) { alert('ZIP error: ' + e.message); }
+  btn.disabled = false; btn.innerHTML = '📸 Images ZIP';
+});
+
+$('btn-reset').addEventListener('click', () => {
+  S.rows = []; S.images = []; S.pages = 0;
+  input.value = '';
+  $('hdr-name').textContent = '';
+  $('card-preview').style.display = 'none';
+  $('card-images').style.display  = 'none';
+  $('img-grid').innerHTML = '';
+  $('tbl-head').innerHTML = '';
+  $('tbl-body').innerHTML = '';
+  $('features').style.display = '';
+  hideAll();
+});
+
+// ── Modal ────────────────────────────────────────────────────────────────
+function openModal(src) {
+  $('modal-img').src = src;
+  $('modal').classList.add('show');
+}
+$('modal-close-btn').addEventListener('click', () => $('modal').classList.remove('show'));
+$('modal').addEventListener('click', e => { if (e.target === $('modal')) $('modal').classList.remove('show'); });
+</script>
+</body>
+</html>
